@@ -3,6 +3,7 @@ package com.buuz135.simpleclaims.gui;
 import com.buuz135.simpleclaims.claim.ClaimManager;
 import com.buuz135.simpleclaims.claim.tracking.ModifiedTracking;
 import com.buuz135.simpleclaims.commands.CommandMessages;
+import com.buuz135.simpleclaims.integration.OrbisGuardHook;
 import com.buuz135.simpleclaims.util.MessageHelper;
 import com.hypixel.hytale.codec.Codec;
 import com.hypixel.hytale.codec.KeyedCodec;
@@ -27,6 +28,8 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 
 public class ChunkInfoGui extends InteractiveCustomUIPage<ChunkInfoGui.ChunkInfoData> {
+
+    private static final Color ORBISGUARD_COLOR = new Color(128, 0, 128, 128);
 
     private final int chunkX;
     private final int chunkZ;
@@ -57,6 +60,11 @@ public class ChunkInfoGui extends InteractiveCustomUIPage<ChunkInfoGui.ChunkInfo
             var x = Integer.parseInt(actions[1]);
             var z = Integer.parseInt(actions[2]);
             if (button.equals("LeftClicking")) {
+                if (OrbisGuardHook.isProtected(dimension, x, z)) {
+                    playerInstance.sendMessage(Message.raw(OrbisGuardHook.getDenialMessage()).color(Color.RED));
+                    this.sendUpdate();
+                    return;
+                }
                 if (isOp) {
                     var selectedPartyID = ClaimManager.getInstance().getAdminUsageParty().get(playerRef.getUuid());
                     if (selectedPartyID == null) {
@@ -136,7 +144,9 @@ public class ChunkInfoGui extends InteractiveCustomUIPage<ChunkInfoGui.ChunkInfo
             uiCommandBuilder.appendInline("#ChunkCards", "Group { LayoutMode: Left; Anchor: (Bottom: 0); }");
             for (int x = 0; x <= 8*2; x++) {
                 uiCommandBuilder.append("#ChunkCards[" + z  + "]", "Pages/Buuz135_SimpleClaims_ChunkEntry.ui");
-                var chunk = ClaimManager.getInstance().getChunk(dimension, chunkX + x - 8, chunkZ + z - 8);
+                int currentChunkX = chunkX + x - 8;
+                int currentChunkZ = chunkZ + z - 8;
+                var chunk = ClaimManager.getInstance().getChunk(dimension, currentChunkX, currentChunkZ);
                 if ((z - 8) == 0 && (x - 8) == 0) {
                     uiCommandBuilder.set("#ChunkCards[" + z + "][" + x + "].Text", "+");
                 }
@@ -157,13 +167,21 @@ public class ChunkInfoGui extends InteractiveCustomUIPage<ChunkInfoGui.ChunkInfo
                             tooltip = tooltip.nl().nl().append(Message.raw("*Right Click to Unclaim*").bold(true).color(Color.RED.darker().darker()));
                         }
                         uiCommandBuilder.set("#ChunkCards[" + z + "][" + x + "].TooltipTextSpans", tooltip.build());
-                        uiEventBuilder.addEventBinding(CustomUIEventBindingType.RightClicking, "#ChunkCards[" + z + "][" + x + "]", EventData.of("Action", "RightClicking:" + (chunkX + x - 8) + ":" + (chunkZ + z - 8)));
+                        uiEventBuilder.addEventBinding(CustomUIEventBindingType.RightClicking, "#ChunkCards[" + z + "][" + x + "]", EventData.of("Action", "RightClicking:" + currentChunkX + ":" + currentChunkZ));
                     }
+                } else if (OrbisGuardHook.isProtected(dimension, currentChunkX, currentChunkZ)) {
+                    uiCommandBuilder.set("#ChunkCards[" + z + "][" + x + "].Background.Color", ColorParseUtil.colorToHexAlpha(ORBISGUARD_COLOR));
+                    uiCommandBuilder.set("#ChunkCards[" + z + "][" + x + "].OutlineColor", ColorParseUtil.colorToHexAlpha(ORBISGUARD_COLOR));
+                    uiCommandBuilder.set("#ChunkCards[" + z + "][" + x + "].OutlineSize", 1);
+                    var tooltip = MessageHelper.multiLine()
+                            .append(Message.raw("Protected Region").bold(true).color(new Color(128, 0, 128))).nl().nl()
+                            .append(Message.raw("This area is managed by OrbisGuard").color(Color.GRAY));
+                    uiCommandBuilder.set("#ChunkCards[" + z + "][" + x + "].TooltipTextSpans", tooltip.build());
                 } else {
                     var tooltip = MessageHelper.multiLine().append(Message.raw("Wilderness" ).bold(true).color(Color.GREEN.darker()));
                     if (playerParty != null) {
                         tooltip = tooltip.nl().nl().append(Message.raw("*Left Click to claim*").bold(true).color(Color.GRAY));
-                        uiEventBuilder.addEventBinding(CustomUIEventBindingType.Activating, "#ChunkCards[" + z + "][" + x + "]", EventData.of("Action", "LeftClicking:" + (chunkX + x - 8) + ":" + (chunkZ + z - 8)));
+                        uiEventBuilder.addEventBinding(CustomUIEventBindingType.Activating, "#ChunkCards[" + z + "][" + x + "]", EventData.of("Action", "LeftClicking:" + currentChunkX + ":" + currentChunkZ));
                     } else {
                         tooltip = tooltip.nl().nl().append(Message.raw("*Create a party to claim*").bold(true).color(Color.GRAY));
                     }
